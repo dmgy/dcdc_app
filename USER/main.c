@@ -1,6 +1,7 @@
 #include "ddl.h"
 #include "sysctrl.h"
 #include "wdt.h"
+#include "gpio.h"
 #include "../HWAPP/bsp_peripheral_clock.h"
 #include "../HWAPP/bsp_systemtick.h"
 #include "../HWAPP/bsp_adc.h"

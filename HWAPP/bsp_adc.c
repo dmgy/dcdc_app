@@ -2,6 +2,7 @@
 #include "ddl.h"
 #include "sysctrl.h"
 #include "adc.h"
+#include "bgr.h"
 #include "gpio.h"
 #include "../HWAPP/bsp_systemtick.h"
 
@@ -89,6 +90,11 @@ void BspAdcInit(void)
     Gpio_SetAnalogMode(GpioPortA, GpioPin1);
     Gpio_SetAnalogMode(GpioPortA, GpioPin2);
     Gpio_SetAnalogMode(GpioPortB, GpioPin1);
+
+    /* RM 31.4/36.1: ADC requires BGR even with an external reference.
+     * The DDL enable function includes the required 20 us startup delay.
+     * Run before SystemTickInit because delay10us reconfigures SysTick. */
+    Bgr_BgrEnable();
 
     cfg.enAdcMode         = AdcSglMode;
     cfg.enAdcClkDiv       = AdcMskClkDiv1;

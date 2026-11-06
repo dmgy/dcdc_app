@@ -24,6 +24,8 @@
 #define MODBUS_REG_HARDWARE_VER    (0x0002u)
 #define MODBUS_REG_OUTPUT_VOLTAGE  (0x0003u)
 #define MODBUS_REG_OUTPUT_CURRENT  (0x0004u)
+#define MODBUS_REG_VO_RUNTIME      (0x0010u) /* Write only, no Flash save */
+#define MODBUS_REG_VIN_RUNTIME     (0x0011u)
 #define MODBUS_REG_VO_SET          (0x0020u)
 #define MODBUS_REG_VIN_SET         (0x0021u)
 
@@ -39,6 +41,8 @@ static uint16_t s_rx_len;
 static uint32_t s_rx_last_tick;
 static uint8_t  s_rx_discard;
 
+static dcdc_param_t s_runtime_param;
+
 static uint16_t s_vo_meas_x10;
 static uint16_t s_io_meas_x10;
 
@@ -53,6 +57,14 @@ static void put_be16(uint8_t *buf, uint16_t value)
     buf[1] = (uint8_t)(value & 0xFFu);
 }
 
+/* The legacy CRC helper packs the wire's first byte into bits 15:8.
+ * Normalize it here; keep its contract for existing Flash records. */
+static uint16_t modbus_crc16(uint8_t *buf, uint16_t len)
+{
+    uint16_t crc = CRC16_Modbus(buf, len);
+    return (uint16_t)((crc >> 8) | (crc << 8));
+}
+
 /****************************************************************************************************
 函数名称：modbus_send
 函数说明：追加 CRC16 并发送应答帧
@@ -62,7 +74,7 @@ static void put_be16(uint8_t *buf, uint16_t value)
 ****************************************************************************************************/
 static void modbus_send(uint8_t *frame, uint16_t len)
 {
-    uint16_t crc = CRC16_Modbus(frame, len);
+    uint16_t crc = modbus_crc16(frame, len);
 
     frame[len++] = (uint8_t)(crc & 0xFFu);
     frame[len++] = (uint8_t)(crc >> 8);
@@ -79,7 +91,8 @@ static void modbus_send_exception(uint8_t addr, uint8_t fc, uint8_t code)
 
 static uint8_t modbus_reg_writable(uint16_t reg)
 {
-    return (uint8_t)((reg == MODBUS_REG_VO_SET) || (reg == MODBUS_REG_VIN_SET));
+    return (uint8_t)((reg == MODBUS_REG_VO_RUNTIME) || (reg == MODBUS_REG_VIN_RUNTIME) ||
+                     (reg == MODBUS_REG_VO_SET) || (reg == MODBUS_REG_VIN_SET));
 }
 
 static uint8_t modbus_reg_value_valid(uint16_t value)
@@ -128,18 +141,34 @@ static uint8_t modbus_reg_read(uint16_t reg, uint16_t *value)
 
 /****************************************************************************************************
 函数名称：modbus_apply_setpoints
-函数说明：保存设定值并同步更新 DAC 输出
-输入参数：vo_x10--输出电压设定值*10  vin_x10--输入跟随电压设定值*10
+函数说明：更新运行设定值和 DAC，仅 0x0020/0x0021 写入 Flash
+输入参数：start--起始地址 qty--寄存器数量 next--待应用的运行设定值
 返 回 值：0--成功  非0--对应异常码
 其    他：
 ****************************************************************************************************/
-static uint8_t modbus_apply_setpoints(uint16_t vo_x10, uint16_t vin_x10)
+static uint8_t modbus_apply_setpoints(uint16_t start, uint16_t qty, const dcdc_param_t *next)
 {
-    if (DcdcParamSet(vo_x10, vin_x10) != DCDC_PARAM_OK)
+    dcdc_param_t saved = *DcdcParamGet();
+
+    /* Persist only explicitly addressed channels; never save the other
+     * channel's temporary runtime setting as a side effect. */
+    if ((start == MODBUS_REG_VO_SET) || (start == MODBUS_REG_VIN_SET))
     {
-        return MODBUS_EX_SLAVE_FAILURE;
+        if (start == MODBUS_REG_VO_SET)
+        {
+            saved.vo_x10 = next->vo_x10;
+        }
+        if ((start == MODBUS_REG_VIN_SET) || (qty == 2u))
+        {
+            saved.vin_x10 = next->vin_x10;
+        }
+        if (DcdcParamSet(saved.vo_x10, saved.vin_x10) != DCDC_PARAM_OK)
+        {
+            return MODBUS_EX_SLAVE_FAILURE;
+        }
     }
-    BspDacSetOutput(vo_x10, vin_x10);
+    s_runtime_param = *next;
+    BspDacSetOutput(next->vo_x10, next->vin_x10);
     return 0u;
 }
 
@@ -216,8 +245,8 @@ static void modbus_handle_write_single(uint8_t addr, uint8_t respond, uint16_t l
         return;
     }
 
-    param = *DcdcParamGet();
-    if (reg == MODBUS_REG_VO_SET)
+    param = s_runtime_param;
+    if ((reg == MODBUS_REG_VO_SET) || (reg == MODBUS_REG_VO_RUNTIME))
     {
         param.vo_x10 = value;
     }
@@ -226,7 +255,7 @@ static void modbus_handle_write_single(uint8_t addr, uint8_t respond, uint16_t l
         param.vin_x10 = value;
     }
 
-    result = modbus_apply_setpoints(param.vo_x10, param.vin_x10);
+    result = modbus_apply_setpoints(reg, 1u, &param);
     if (result != 0u)
     {
         if (respond != 0u)
@@ -267,10 +296,10 @@ static void modbus_handle_write_multiple(uint8_t addr, uint8_t respond, uint16_t
 
     start      = get_be16(&s_rx_frame[2]);
     qty        = get_be16(&s_rx_frame[4]);
-    byte_count = get_be16(&s_rx_frame[6]);
+    byte_count = s_rx_frame[6];
 
     if ((qty < 1u) || (qty > MODBUS_WRITE_QTY_MAX) ||
-        (byte_count != (qty * 2u)) || (len != (uint16_t)(10u + byte_count)))
+        (byte_count != (qty * 2u)) || (len != (uint16_t)(9u + byte_count)))
     {
         if (respond != 0u)
         {
@@ -279,7 +308,7 @@ static void modbus_handle_write_multiple(uint8_t addr, uint8_t respond, uint16_t
         return;
     }
 
-    param = *DcdcParamGet();
+    param = s_runtime_param;
     for (index = 0u; index < qty; index++)
     {
         reg   = (uint16_t)(start + index);
@@ -296,7 +325,7 @@ static void modbus_handle_write_multiple(uint8_t addr, uint8_t respond, uint16_t
             break;
         }
 
-        if (reg == MODBUS_REG_VO_SET)
+        if ((reg == MODBUS_REG_VO_SET) || (reg == MODBUS_REG_VO_RUNTIME))
         {
             param.vo_x10 = value;
         }
@@ -311,7 +340,7 @@ static void modbus_handle_write_multiple(uint8_t addr, uint8_t respond, uint16_t
     {
         if (changed != 0u)
         {
-            exception = modbus_apply_setpoints(param.vo_x10, param.vin_x10);
+            exception = modbus_apply_setpoints(start, qty, &param);
         }
     }
 
@@ -358,7 +387,7 @@ static void modbus_process_frame(uint16_t len)
 
     rx_crc = (uint16_t)((uint16_t)s_rx_frame[len - 2u] |
                         ((uint16_t)s_rx_frame[len - 1u] << 8));
-    calc_crc = CRC16_Modbus(s_rx_frame, (uint16_t)(len - 2u));
+    calc_crc = modbus_crc16(s_rx_frame, (uint16_t)(len - 2u));
     if (rx_crc != calc_crc)
     {
         return;
@@ -417,6 +446,7 @@ static void modbus_process_frame(uint16_t len)
 
 void ModbusInit(void)
 {
+    s_runtime_param = *DcdcParamGet();
     s_rx_len = 0u;
     s_rx_discard = 0u;
     s_rx_last_tick = TimerSystemTime();

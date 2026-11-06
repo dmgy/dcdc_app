@@ -1,5 +1,6 @@
 #include "../HWAPP/bsp_peripheral_clock.h"
 #include "sysctrl.h"
+#include "bsp_uart.h"
 
 void BspPeripheralClockInit(void)
 {
@@ -11,5 +12,9 @@ void BspPeripheralClockInit(void)
     (void)Sysctrl_SetPeripheralGate(SysctrlPeripheralWdt, TRUE);
     (void)Sysctrl_SetPeripheralGate(SysctrlPeripheralAdcBgr, TRUE);
     (void)Sysctrl_SetPeripheralGate(SysctrlPeripheralDac, TRUE);
+#if BSP_UART0_HW_ENABLE
     (void)Sysctrl_SetPeripheralGate(SysctrlPeripheralUart0, TRUE);
+#else
+    (void)Sysctrl_SetPeripheralGate(SysctrlPeripheralUart0, FALSE);
+#endif
 }
