@@ -28,8 +28,8 @@ int main(void) {
  single(0x21,290); CHECK(vo==540 && vin==290 && saved.vin_x10==290 && writes==2);
  pair(0x10,550,300); CHECK(vo==550 && vin==300 && writes==2);
  pair(0x20,560,310); CHECK(vo==560 && vin==310 && saved.vo_x10==560 && saved.vin_x10==310 && writes==3);
- single(0x10,601); CHECK(vo==560 && writes==3);
- pair(0x10,570,601); CHECK(vo==560 && vin==310 && writes==3);
+ single(0x10,DCDC_PARAM_MAX_X10 + 1u); CHECK(vo==560 && writes==3);
+ pair(0x10,570,DCDC_PARAM_MAX_X10 + 1u); CHECK(vo==560 && vin==310 && writes==3);
  fail_save=1; single(0x20,580); CHECK(vo==560 && saved.vo_x10==560 && s_tx_frame[2]==4);
  fail_save=0; single(0x10,590); ModbusInit(); single(0x11,320); CHECK(vo==560 && vin==320 && saved.vin_x10==310);
  CHECK(modbus_reg_read(0x20,&value) && value==560);

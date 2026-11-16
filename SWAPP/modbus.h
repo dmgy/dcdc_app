@@ -9,7 +9,7 @@
 
 /* 寄存器 0x0000~0x0002 版本号（格式：高字节主版本，低字节次版本） */
 #define DCDC_PROTOCOL_VERSION    (0xF001u)
-#define DCDC_SOFTWARE_VERSION    (0x1001u)// v1.0.1: 2023-09-01: 初始版本
+#define DCDC_SOFTWARE_VERSION    (0x1002u)// v1.0.1: 2023-09-01: 初始版本
 #define DCDC_HARDWARE_VERSION    (0x0001u)// 硬件类型，当前固化为 v0.0.1
 
 /****************************************************************************************************

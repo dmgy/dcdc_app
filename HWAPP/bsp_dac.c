@@ -3,6 +3,7 @@
 #include "sysctrl.h"
 #include "dac.h"
 #include "gpio.h"
+#include "opa.h"
 
 #define BSP_DAC_FULL_SCALE   (4095u)
 
@@ -64,7 +65,12 @@ void BspDacInit(void)
     Gpio_SetAnalogMode(GpioPortA, GpioPin5);
     Gpio_SetAnalogMode(GpioPortB, GpioPin1);
 
-    cfg.boff_t       = DacBoffDisable;
+    /* OPA3/OPA4 用作 DAC0/DAC1 输出缓冲，降低后级负载影响。 */
+    (void)Sysctrl_SetPeripheralGate(SysctrlPeripheralOpa, TRUE);
+    Opa_DacBufCmd(Opa_Dac0Buff, TRUE);
+    Opa_DacBufCmd(Opa_Dac1Buff, TRUE);
+
+    cfg.boff_t       = DacBoffEnable;
     cfg.ten_t        = DacTenDisable;
     cfg.tsel_t       = DacSwTriger;
     cfg.wave_t       = DacWaveDisable;

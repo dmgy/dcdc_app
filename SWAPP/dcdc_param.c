@@ -39,8 +39,9 @@ void DcdcParamInit(void)
         vin_x10 = (uint16_t)(record.value >> 16);
         if ((param_valid(vo_x10) != 0u) && (param_valid(vin_x10) != 0u))
         {
-            s_param.vo_x10  = vo_x10;
-            s_param.vin_x10 = vin_x10;
+            /* 兼容旧配置：低于启动阈值时，各通道分别恢复默认值。 */
+            s_param.vo_x10  = (vo_x10 < 540u) ? DCDC_PARAM_DEFAULT_VO_X10 : vo_x10;
+            s_param.vin_x10 = (vin_x10 < 300u) ? DCDC_PARAM_DEFAULT_VIN_X10 : vin_x10;
             return;
         }
     }

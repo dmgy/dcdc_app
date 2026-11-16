@@ -3,13 +3,13 @@
 
 #include <stdint.h>
 
-/* 上电默认配置：输出电压 52.0V，输入跟随电压 27.0V */
-#define DCDC_PARAM_DEFAULT_VO_X10   (520u)
-#define DCDC_PARAM_DEFAULT_VIN_X10  (270u)
+/* 上电默认配置：输出电压 80.0V，输入跟随电压 50.0V */
+#define DCDC_PARAM_DEFAULT_VO_X10   (800u)
+#define DCDC_PARAM_DEFAULT_VIN_X10  (500u)
 
-/* 允许设置范围：0.0V ~ 60.0V */
+/* 允许设置范围：0.0V ~ 85.0V */
 #define DCDC_PARAM_MIN_X10          (0u)
-#define DCDC_PARAM_MAX_X10          (600u)
+#define DCDC_PARAM_MAX_X10          (850u)
 
 typedef struct
 {
@@ -26,7 +26,7 @@ typedef enum
 
 /****************************************************************************************************
 函数名称：DcdcParamInit
-函数说明：从 Flash 配置区读取参数，无效时使用默认值
+函数说明：从 Flash 读取参数，无效时使用默认值；输出低于54V/输入跟随低于30V时分别使用默认值
 输入参数：
 返 回 值：
 其    他：

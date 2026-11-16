@@ -31,7 +31,7 @@ int main(void)
     Wdt_Init(WdtResetEn, WdtT500ms);
     Wdt_Start();
 
-    /* 上电读取配置参数（无效时使用默认 52V / 27V） */
+    /* 上电读取配置参数（无效或低于启动阈值时使用默认 80V / 50V） */
     DcdcParamInit();
 
     BspAdcInit();
